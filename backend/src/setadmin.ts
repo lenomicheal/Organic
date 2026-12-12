@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { hash } from "bcryptjs";
 import { sequelize } from "./config/database";
-import { AdminUser, type AdminRole } from "./models/AdminUser";
+import { AdminUser, type AdminRole } from "./models/adminuser";
 
 async function createUser(
   username: string | undefined,

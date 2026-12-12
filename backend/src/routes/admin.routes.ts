@@ -3,9 +3,11 @@ import { sequelize } from "../config/database";
 import {
   Order,
   OrderItem,
+  ORDER_STATUSES,
   OrderStatusHistory,
   type OrderStatus,
 } from "../models/order";
+import { emitOrderStatusUpdated } from "../realtime";
 
 const router = Router();
 
@@ -14,6 +16,21 @@ const orderIncludes = [
   { model: OrderStatusHistory, as: "statusHistory" },
 ];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function serializeOrder(order: Order) {
+  const payload = { ...order.toJSON() };
+  Reflect.deleteProperty(payload, "idempotencyKey");
+  Reflect.deleteProperty(payload, "idempotencyFingerprint");
+  return payload;
+}
+
+function isOrderStatus(value: unknown): value is OrderStatus {
+  return ORDER_STATUSES.some((status) => status === value);
+}
+
 // Both admin and staff can view orders
 router.get("/orders", async (_req, res, next) => {
   try {
@@ -21,7 +38,7 @@ router.get("/orders", async (_req, res, next) => {
       include: orderIncludes,
       order: [["createdAt", "DESC"]],
     });
-    res.json(orders);
+    res.json(orders.map(serializeOrder));
   } catch (error) {
     next(error);
   }
@@ -29,7 +46,12 @@ router.get("/orders", async (_req, res, next) => {
 
 router.get("/orders/:id", async (req, res, next) => {
   try {
-    const order = await Order.findByPk(Number(req.params.id), {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ message: "Invalid order ID" });
+    }
+
+    const order = await Order.findByPk(id, {
       include: orderIncludes,
     });
 
@@ -37,7 +59,7 @@ router.get("/orders/:id", async (req, res, next) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    res.json(order);
+    res.json(serializeOrder(order));
   } catch (error) {
     next(error);
   }
@@ -47,26 +69,32 @@ router.get("/orders/:id", async (req, res, next) => {
 router.patch("/orders/:id/status", async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const statuses: OrderStatus[] = [
-      "placed",
-      "accepted",
-      "packed",
-      "out_for_delivery",
-      "delivered",
-    ];
-    const status = req.body.status as OrderStatus;
+    const body = req.body;
 
-    if (!Number.isInteger(id) || id <= 0 || !statuses.includes(status)) {
-      return res.status(400).json({ message: "Invalid order ID or status" });
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ message: "Invalid order ID" });
     }
+    if (!isRecord(body) || !isOrderStatus(body.status)) {
+      return res.status(400).json({ message: "Invalid order status" });
+    }
+    const status = body.status;
+    let statusChanged = false;
 
     await sequelize.transaction(async (transaction) => {
-      const order = await Order.findByPk(id, { transaction });
+      const order = await Order.findByPk(id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
 
       if (!order) {
         throw Object.assign(new Error("Order not found"), { statusCode: 404 });
       }
 
+      if (order.status === status) {
+        return;
+      }
+
+      statusChanged = true;
       await order.update({ status }, { transaction });
 
       await OrderStatusHistory.create(
@@ -80,7 +108,14 @@ router.patch("/orders/:id/status", async (req, res, next) => {
     });
 
     const updatedOrder = await Order.findByPk(id, { include: orderIncludes });
-    res.json(updatedOrder);
+    if (!updatedOrder) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    if (statusChanged) {
+      emitOrderStatusUpdated(updatedOrder);
+    }
+    res.json(serializeOrder(updatedOrder));
   } catch (error) {
     const statusCode = (error as { statusCode?: number }).statusCode;
     if (statusCode) {

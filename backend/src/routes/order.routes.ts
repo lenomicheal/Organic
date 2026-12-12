@@ -1,13 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Router } from "express";
+import { UniqueConstraintError } from "sequelize";
 import { sequelize } from "../config/database";
-import { Product } from "../models/Product";
+import { Product } from "../models/product";
 import {
   Order,
   OrderItem,
   OrderStatusHistory,
-  OrderStatus,
 } from "../models/order";
+import { emitNewOrderPlaced } from "../realtime";
 
 const router = Router();
 
@@ -16,26 +17,112 @@ const includedOrderData = [
   { model: OrderStatusHistory, as: "statusHistory" },
 ];
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function serializeOrder(order: Order) {
+  const payload = { ...order.toJSON() };
+  Reflect.deleteProperty(payload, "idempotencyKey");
+  Reflect.deleteProperty(payload, "idempotencyFingerprint");
+  return payload;
+}
+
+async function findOrderByIdempotencyKey(idempotencyKey: string) {
+  return Order.findOne({
+    where: { idempotencyKey },
+    include: includedOrderData,
+  });
+}
+
 // Create an order
 router.post("/", async (req, res, next) => {
+  let idempotencyKey: string | undefined;
+  let requestFingerprint: string | undefined;
+
   try {
-    const {
-      customerName,
-      customerPhone,
-      customerAddress,
-      paymentMode,
-      items,
-    } = req.body;
+    idempotencyKey = req.get("Idempotency-Key")?.trim();
+    if (!idempotencyKey || idempotencyKey.length > 100) {
+      return res.status(400).json({
+        message: "A unique Idempotency-Key header (1-100 characters) is required",
+      });
+    }
+
+    const body = req.body;
+    if (!isRecord(body)) {
+      return res.status(400).json({ message: "Invalid order details" });
+    }
+
+    const customerName =
+      typeof body.customerName === "string" ? body.customerName.trim() : "";
+    const customerPhone =
+      typeof body.customerPhone === "string" ? body.customerPhone.trim() : "";
+    const customerAddress =
+      typeof body.customerAddress === "string"
+        ? body.customerAddress.trim()
+        : "";
+    const paymentMode = body.paymentMode;
+    const items = body.items;
 
     if (
       !customerName ||
+      customerName.length > 120 ||
       !customerPhone ||
+      customerPhone.length > 30 ||
       !customerAddress ||
-      !["COD", "ONLINE_DUMMY", "UPI"].includes(paymentMode) ||
+      (paymentMode !== "COD" && paymentMode !== "ONLINE_DUMMY" && paymentMode !== "UPI") ||
       !Array.isArray(items) ||
-      items.length === 0
+      items.length === 0 ||
+      items.length > 100
     ) {
       return res.status(400).json({ message: "Invalid order details" });
+    }
+
+    const requestedItems: Array<{ productId: number; quantity: number }> = [];
+    for (const item of items) {
+      if (!isRecord(item)) {
+        return res.status(400).json({ message: "Invalid order item" });
+      }
+
+      const productId = Number(item.productId);
+      const quantity = Number(item.quantity);
+      if (
+        !Number.isInteger(productId) ||
+        productId <= 0 ||
+        !Number.isInteger(quantity) ||
+        quantity <= 0
+      ) {
+        return res.status(400).json({
+          message: "Invalid product or quantity",
+        });
+      }
+      requestedItems.push({ productId, quantity });
+    }
+
+    requestFingerprint = createHash("sha256")
+      .update(
+        JSON.stringify({
+          customerName,
+          customerPhone,
+          customerAddress,
+          paymentMode,
+          items: requestedItems,
+        })
+      )
+      .digest("hex");
+
+    const existingOrder = await findOrderByIdempotencyKey(idempotencyKey);
+    if (existingOrder) {
+      if (existingOrder.idempotencyFingerprint !== requestFingerprint) {
+        return res.status(409).json({
+          message: "Idempotency-Key was already used for a different order",
+        });
+      }
+      return res.status(200).json({
+        message: "Order already placed",
+        orderNumber: existingOrder.orderNumber,
+        fullOrder: serializeOrder(existingOrder),
+      });
     }
 
     const createdOrder = await sequelize.transaction(async (transaction) => {
@@ -49,21 +136,7 @@ router.post("/", async (req, res, next) => {
 
       let totalCents = 0;
 
-      for (const item of items) {
-        const productId = Number(item.productId);
-        const quantity = Number(item.quantity);
-
-        if (
-          !Number.isInteger(productId) ||
-          productId <= 0 ||
-          !Number.isInteger(quantity) ||
-          quantity <= 0
-        ) {
-          throw Object.assign(new Error("Invalid product or quantity"), {
-            statusCode: 400,
-          });
-        }
-
+      for (const { productId, quantity } of requestedItems) {
         const product = await Product.findByPk(productId, {
           transaction,
           lock: transaction.LOCK.UPDATE,
@@ -110,7 +183,9 @@ router.post("/", async (req, res, next) => {
           paymentMode,
           status: "placed",
           total: (totalCents / 100).toFixed(2),
-          estimatedDeliveryAt: null,
+          estimatedDeliveryAt: new Date(Date.now() + 45 * 60 * 1000),
+          idempotencyKey,
+          idempotencyFingerprint: requestFingerprint,
         },
         { transaction }
       );
@@ -141,15 +216,30 @@ router.post("/", async (req, res, next) => {
     if (!fullOrder) {
       throw new Error("Created order could not be found");
     }
-    console.log("Created order:", JSON.stringify(fullOrder));
-    
+
+    emitNewOrderPlaced(fullOrder);
     return res.status(201).json({
       message: "Order placed successfully",
       orderNumber: fullOrder.orderNumber,
-      fullOrder,
+      fullOrder: serializeOrder(fullOrder),
     });
-    // return res.status(201).json(fullOrder);
   } catch (error) {
+    if (error instanceof UniqueConstraintError && idempotencyKey) {
+      const existingOrder = await findOrderByIdempotencyKey(idempotencyKey);
+      if (existingOrder) {
+        if (existingOrder.idempotencyFingerprint !== requestFingerprint) {
+          return res.status(409).json({
+            message: "Idempotency-Key was already used for a different order",
+          });
+        }
+        return res.status(200).json({
+          message: "Order already placed",
+          orderNumber: existingOrder.orderNumber,
+          fullOrder: serializeOrder(existingOrder),
+        });
+      }
+    }
+
     const statusCode = (error as { statusCode?: number }).statusCode;
 
     if (statusCode) {
@@ -162,53 +252,28 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-// Read all orders
-router.get("/", async (_req, res, next) => {
-  try {
-    const orders = await Order.findAll({
-      include: includedOrderData,
-      order: [["createdAt", "DESC"]],
-    });
-
-    res.json(orders);
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Read one order by ID
-router.get("/:id", async (req, res, next) => {
-  try {
-    const id = Number(req.params.id);
-
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ message: "Invalid order ID" });
-    }
-
-    const order = await Order.findByPk(id, {
-      include: includedOrderData,
-    });
-
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
-    }
-
-    res.json(order);
-  } catch (error) {
-    next(error);
-  }
-});
-
 router.get("/track/:orderNumber", async (req, res, next) => {
   try {
     const { orderNumber } = req.params;
 
     const order = await Order.findOne({
+      attributes: [
+        "orderNumber",
+        "status",
+        "total",
+        "paymentMode",
+        "estimatedDeliveryAt",
+        "createdAt",
+      ],
       where: { orderNumber },
       include: [
         {
           model: OrderItem,
           as: "items",
+        },
+        {
+          model: OrderStatusHistory,
+          as: "statusHistory",
         },
       ],
     });
@@ -219,70 +284,6 @@ router.get("/track/:orderNumber", async (req, res, next) => {
 
     return res.json(order);
   } catch (error) {
-    next(error);
-  }
-});
-
-
-// Update order status
-router.patch("/:id/status", async (req, res, next) => {
-  try {
-    const id = Number(req.params.id);
-    const allowedStatuses: OrderStatus[] = [
-      "placed",
-      "accepted",
-      "packed",
-      "out_for_delivery",
-      "delivered",
-    ];
-    const status = req.body.status as OrderStatus;
-
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ message: "Invalid order ID" });
-    }
-
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({ message: "Invalid order status" });
-    }
-
-    await sequelize.transaction(async (transaction) => {
-      const order = await Order.findByPk(id, {
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-
-      if (!order) {
-        throw Object.assign(new Error("Order not found"), {
-          statusCode: 404,
-        });
-      }
-
-      await order.update({ status }, { transaction });
-
-      await OrderStatusHistory.create(
-        {
-          orderId: order.id,
-          status,
-          changedBy: null,
-        },
-        { transaction }
-      );
-    });
-
-    const updatedOrder = await Order.findByPk(id, {
-      include: includedOrderData,
-    });
-
-    res.json(updatedOrder);
-  } catch (error) {
-    const statusCode = (error as { statusCode?: number }).statusCode;
-
-    if (statusCode) {
-      return res.status(statusCode).json({
-        message: (error as Error).message,
-      });
-    }
-
     next(error);
   }
 });

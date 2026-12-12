@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import productRoutes from "./routes/product.routes";
 import orderRoutes from "./routes/order.routes";
@@ -28,5 +28,21 @@ app.use(
   allowRoles("admin", "staff"),
   adminRoutes
 );
+
+const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  console.error(error);
+  const status =
+    typeof error?.status === "number" && error.status >= 400 && error.status < 500
+      ? error.status
+      : 500;
+  const message =
+    status < 500 && typeof error?.message === "string"
+      ? error.message
+      : "Internal server error";
+
+  res.status(status).json({ message });
+};
+
+app.use(errorHandler);
 
 export default app;

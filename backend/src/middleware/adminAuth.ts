@@ -1,6 +1,20 @@
 import type { Request, Response, NextFunction } from "express";
 import { compare } from "bcryptjs";
-import { AdminUser, type AdminRole } from "../models/AdminUser";
+import { AdminUser, type AdminRole } from "../models/adminuser";
+
+export async function verifyAdminCredentials(username: string, password: string) {
+  const user = await AdminUser.findOne({ where: { username } });
+
+  if (!user || !(await compare(password, user.passwordHash))) {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+  };
+}
 
 export async function requireBasicLogin(
   req: Request,
@@ -23,18 +37,13 @@ export async function requireBasicLogin(
 
     const username = decoded.slice(0, separator);
     const password = decoded.slice(separator + 1);
+    const admin = await verifyAdminCredentials(username, password);
 
-    const user = await AdminUser.findOne({ where: { username } });
-
-    if (!user || !(await compare(password, user.passwordHash))) {
+    if (!admin) {
       return res.status(401).json({ message: "Incorrect username or password" });
     }
 
-    res.locals.admin = {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-    };
+    res.locals.admin = admin;
 
     next();
   } catch (error) {

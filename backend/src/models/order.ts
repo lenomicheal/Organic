@@ -14,6 +14,14 @@ export type OrderStatus =
   | "out_for_delivery"
   | "delivered";
 
+export const ORDER_STATUSES: OrderStatus[] = [
+  "placed",
+  "accepted",
+  "packed",
+  "out_for_delivery",
+  "delivered",
+];
+
 export class Order extends Model<
   InferAttributes<Order>,
   InferCreationAttributes<Order>
@@ -26,7 +34,9 @@ export class Order extends Model<
   declare paymentMode: "COD" | "ONLINE_DUMMY" | "UPI";
   declare status: CreationOptional<OrderStatus>;
   declare total: string;
-  declare estimatedDeliveryAt: CreationOptional<Date | null>;   
+  declare estimatedDeliveryAt: CreationOptional<Date | null>;
+  declare idempotencyKey: CreationOptional<string | null>;
+  declare idempotencyFingerprint: CreationOptional<string | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 }
@@ -42,6 +52,12 @@ Order.init(
     status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "placed" },
     total: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
     estimatedDeliveryAt: { type: DataTypes.DATE, allowNull: true },
+    idempotencyKey: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+      unique: "orders_idempotency_key_unique",
+    },
+    idempotencyFingerprint: { type: DataTypes.STRING(64), allowNull: true },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,
   },
