@@ -1,26 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
+import { compare } from "bcryptjs";
+import { AdminUser, type AdminRole } from "../models/AdminUser";
 
-export type DemoRole = "admin" | "staff";
-
-function getRole(username: string, password: string): DemoRole | null {
-  if (
-    username === process.env.ADMIN_USERNAME &&
-    password === process.env.ADMIN_PASSWORD
-  ) {
-    return "admin";
-  }
-
-  if (
-    username === process.env.STAFF_USERNAME &&
-    password === process.env.STAFF_PASSWORD
-  ) {
-    return "staff";
-  }
-
-  return null;
-}
-
-export function requireBasicLogin(
+export async function requireBasicLogin(
   req: Request,
   res: Response,
   next: NextFunction
@@ -41,20 +23,26 @@ export function requireBasicLogin(
 
     const username = decoded.slice(0, separator);
     const password = decoded.slice(separator + 1);
-    const role = getRole(username, password);
 
-    if (!role) {
+    const user = await AdminUser.findOne({ where: { username } });
+
+    if (!user || !(await compare(password, user.passwordHash))) {
       return res.status(401).json({ message: "Incorrect username or password" });
     }
 
-    res.locals.admin = { username, role };
+    res.locals.admin = {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+    };
+
     next();
-  } catch {
-    return res.status(401).json({ message: "Invalid login" });
+  } catch (error) {
+    next(error);
   }
 }
 
-export function allowRoles(...roles: DemoRole[]) {
+export function allowRoles(...roles: AdminRole[]) {
   return (_req: Request, res: Response, next: NextFunction) => {
     if (!roles.includes(res.locals.admin?.role)) {
       return res.status(403).json({ message: "You do not have permission" });

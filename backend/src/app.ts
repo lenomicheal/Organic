@@ -3,36 +3,30 @@ import cors from "cors";
 import productRoutes from "./routes/product.routes";
 import orderRoutes from "./routes/order.routes";
 import adminAuthRoutes from "./routes/adminAuth.routes";
-import adminOrderRoutes from "./routes/adminAuth.routes";
-import {
-  allowRoles,
-  requireBasicLogin,
-} from "./middleware/adminAuth";
-
+import adminRoutes from "./routes/admin.routes";
+import { requireBasicLogin, allowRoles } from "./middleware/adminAuth";
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-// API routes 
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok" });
+});
 
-// Product routes
+// Public product reads and customer order creation
 app.use("/api/products", productRoutes);
-
-// Order routes
 app.use("/api/orders", orderRoutes);
 
-//admin authentication routes
+// Public login
 app.use("/api/admin/auth", adminAuthRoutes);
 
+// Protected admin APIs
 app.use(
-  "/api/admin/orders",
+  "/api/admin",
   requireBasicLogin,
   allowRoles("admin", "staff"),
-  adminOrderRoutes
+  adminRoutes
 );
 
-
-export default app; 
-
-
+export default app;

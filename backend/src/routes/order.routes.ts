@@ -31,7 +31,7 @@ router.post("/", async (req, res, next) => {
       !customerName ||
       !customerPhone ||
       !customerAddress ||
-      !["COD", "ONLINE_DUMMY","UPI"].includes(paymentMode) ||
+      !["COD", "ONLINE_DUMMY", "UPI"].includes(paymentMode) ||
       !Array.isArray(items) ||
       items.length === 0
     ) {
@@ -138,8 +138,17 @@ router.post("/", async (req, res, next) => {
     const fullOrder = await Order.findByPk(createdOrder.id, {
       include: includedOrderData,
     });
-
-    return res.status(201).json(fullOrder);
+    if (!fullOrder) {
+      throw new Error("Created order could not be found");
+    }
+    console.log("Created order:", JSON.stringify(fullOrder));
+    
+    return res.status(201).json({
+      message: "Order placed successfully",
+      orderNumber: fullOrder.orderNumber,
+      fullOrder,
+    });
+    // return res.status(201).json(fullOrder);
   } catch (error) {
     const statusCode = (error as { statusCode?: number }).statusCode;
 
@@ -189,6 +198,31 @@ router.get("/:id", async (req, res, next) => {
     next(error);
   }
 });
+
+router.get("/track/:orderNumber", async (req, res, next) => {
+  try {
+    const { orderNumber } = req.params;
+
+    const order = await Order.findOne({
+      where: { orderNumber },
+      include: [
+        {
+          model: OrderItem,
+          as: "items",
+        },
+      ],
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    return res.json(order);
+  } catch (error) {
+    next(error);
+  }
+});
+
 
 // Update order status
 router.patch("/:id/status", async (req, res, next) => {
