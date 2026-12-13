@@ -4,7 +4,8 @@ import type { AdminUser } from "../api/admin";
 export interface AdminAuthContextValue {
   user: AdminUser | null;
   authorization: string | null;
-  socketCredentials: { username: string; password: string } | null;
+  socketCredentials: { token: string } | null;
+  isCheckingSession: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
 }

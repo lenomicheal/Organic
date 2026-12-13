@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getProducts } from "../api/products";
 import { ProductGrid } from "../components/products/ProductGrid";
+import { useProductEvents } from "../hooks/useProductEvents";
 import type { Product } from "../types/product";
 
 export function ProductsPage() {
@@ -9,11 +10,42 @@ export function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const addOrUpdateProduct = useCallback((product: Product) => {
+    setProducts((current) => {
+      const exists = current.some((item) => item.id === product.id);
+      return exists
+        ? current.map((item) => (item.id === product.id ? product : item))
+        : [...current, product].sort((a, b) => a.id - b.id);
+    });
+  }, []);
+
+  const removeProduct = useCallback(({ id }: { id: number }) => {
+    setProducts((current) => current.filter((product) => product.id !== id));
+  }, []);
+
+  useProductEvents({
+    onCreated: addOrUpdateProduct,
+    onUpdated: addOrUpdateProduct,
+    onDeleted: removeProduct,
+  });
+
   useEffect(() => {
     let active = true;
     getProducts()
       .then((result) => {
-        if (active) setProducts(result);
+        if (active) {
+          setProducts((current) => {
+            const productsById = new Map(
+              result.map((product) => [product.id, product])
+            );
+            for (const product of current) {
+              productsById.set(product.id, product);
+            }
+            return Array.from(productsById.values()).sort(
+              (left, right) => left.id - right.id
+            );
+          });
+        }
       })
       .catch((cause: unknown) => {
         if (active) {

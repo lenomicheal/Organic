@@ -11,6 +11,7 @@ export interface OrderItem {
   id: number;
   productId: number | null;
   productName: string;
+  productImageUrl: string | null;
   unitPrice: string;
   quantity: number;
   lineTotal: string;

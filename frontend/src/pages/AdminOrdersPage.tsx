@@ -11,14 +11,12 @@ import {
 } from "../types/order";
 import { formatDate, formatMoney } from "../utils/format";
 
-type OrderFilter = "all" | "today" | "recent" | "delivered" | "pending";
+type OrderFilter = "all" | "today" | "recent";
 
 const FILTERS: Array<{ value: OrderFilter; label: string }> = [
   { value: "all", label: "All orders" },
   { value: "today", label: "Today" },
   { value: "recent", label: "Last 5 min" },
-  { value: "pending", label: "Pending" },
-  { value: "delivered", label: "Delivered" },
 ];
 
 export function AdminOrdersPage() {
@@ -26,6 +24,7 @@ export function AdminOrdersPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [filter, setFilter] = useState<OrderFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | Order["status"]>("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -133,15 +132,15 @@ export function AdminOrdersPage() {
       ) {
         return false;
       }
-      if (filter === "delivered" && order.status !== "delivered") return false;
-      if (filter === "pending" && order.status === "delivered") return false;
+      if (statusFilter !== "all" && order.status !== statusFilter) return false;
       return (
         !query ||
         order.orderNumber.toLowerCase().includes(query) ||
-        order.customerPhone.toLowerCase().includes(query)
+        order.customerPhone.toLowerCase().includes(query) ||
+        order.customerName.toLowerCase().includes(query)
       );
     });
-  }, [currentTime, filter, orders, search, todayRange]);
+  }, [currentTime, filter, orders, search, statusFilter, todayRange]);
 
   function chooseFilter(value: OrderFilter) {
     setFilter(value);
@@ -195,14 +194,31 @@ export function AdminOrdersPage() {
           ))}
         </div>
         <label className="search-field admin-search">
-          <span className="sr-only">Search orders</span>
+          <span className="sr-only">Search orders by order number, customer name, or phone</span>
           <input
             type="search"
-            placeholder="Order number or phone"
+            placeholder="Order number, customer name, or phone"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
           <span aria-hidden="true" className="search-icon" />
+        </label>
+        <label className="status-filter">
+          <span className="sr-only">Filter by order status</span>
+          <select
+            className="form-control"
+            value={statusFilter}
+            onChange={(event) =>
+              setStatusFilter(event.target.value as "all" | Order["status"])
+            }
+          >
+            <option value="all">All statuses</option>
+            <option value="placed">Placed</option>
+            <option value="accepted">Accepted</option>
+            <option value="packed">Packed</option>
+            <option value="out_for_delivery">Out for delivery</option>
+            <option value="delivered">Delivered</option>
+          </select>
         </label>
       </div>
 

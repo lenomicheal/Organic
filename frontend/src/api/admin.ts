@@ -6,13 +6,32 @@ export interface AdminUser {
   role: "admin" | "staff";
 }
 
+interface AdminSessionResponse {
+  user: AdminUser;
+}
+
 export async function loginAdmin(username: string, password: string) {
-  const authorization = basicAuthHeader(username, password);
-  const result = await apiRequest<{ message: string; user: AdminUser }>(
+  const result = await apiRequest<{
+    message: string;
+    user: AdminUser;
+    token: string;
+  }>(
     "/api/admin/auth/login",
     { method: "POST" },
-    authorization
+    basicAuthHeader(username, password)
   );
 
-  return { user: result.user, authorization };
+  return {
+    user: result.user,
+    token: result.token,
+    authorization: `Bearer ${result.token}`,
+  };
+}
+
+export function getAdminSession(authorization: string) {
+  return apiRequest<AdminSessionResponse>(
+    "/api/admin/auth/session",
+    {},
+    authorization
+  );
 }

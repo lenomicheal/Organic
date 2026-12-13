@@ -4,15 +4,26 @@ import { getTrackedOrder } from "../api/orders";
 import { ORDER_STATUS_LABELS, type TrackedOrder } from "../types/order";
 import {
   forgetCustomerOrderNumber,
-  getCustomerOrderNumbers,
+  getCustomerOrderRecords,
 } from "../utils/orderHistory";
 import { formatDate, formatMoney } from "../utils/format";
 
 interface CustomerOrderEntry {
   orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
   order: TrackedOrder | null;
   error?: string;
 }
+
+const STATUS_MESSAGES: Record<TrackedOrder["status"], string> = {
+  placed: "Your order has been received.",
+  accepted: "Your order has been accepted and is being prepared.",
+  packed: "Your order is packed and ready to go.",
+  out_for_delivery: "Your order is out for delivery.",
+  delivered: "Your order has been delivered.",
+};
 
 export function MyOrdersPage() {
   const [entries, setEntries] = useState<CustomerOrderEntry[]>([]);
@@ -24,15 +35,15 @@ export function MyOrdersPage() {
 
     async function loadOrders() {
       try {
-        const orderNumbers = getCustomerOrderNumbers();
+        const savedOrders = getCustomerOrderRecords();
         const results = await Promise.all(
-          orderNumbers.map(async (orderNumber): Promise<CustomerOrderEntry> => {
+          savedOrders.map(async (savedOrder): Promise<CustomerOrderEntry> => {
             try {
-              const order = await getTrackedOrder(orderNumber);
-              return { orderNumber, order };
+              const order = await getTrackedOrder(savedOrder.orderNumber);
+              return { ...savedOrder, order };
             } catch (cause) {
               return {
-                orderNumber,
+                ...savedOrder,
                 order: null,
                 error:
                   cause instanceof Error
@@ -96,48 +107,108 @@ export function MyOrdersPage() {
         </div>
       ) : (
         <div className="customer-orders-list">
-          {entries.map((entry) => (
+          {entries.map((entry) => {
+            const order = entry.order;
+            return (
             <article className="customer-order-card" key={entry.orderNumber}>
-              <div className="customer-order-main">
+              <header className="customer-order-header">
                 <div>
                   <span className="order-number-label">Order number</span>
                   <strong className="customer-order-number">{entry.orderNumber}</strong>
                 </div>
-                {entry.order ? (
-                  <>
-                    <span className={`status-badge status-${entry.order.status}`}>
-                      {ORDER_STATUS_LABELS[entry.order.status]}
+                {order ? (
+                  <div className="customer-order-meta">
+                    <span className={`status-badge status-${order.status}`}>
+                      <span className="order-status-dot" aria-hidden="true" />
+                      {ORDER_STATUS_LABELS[order.status]}
                     </span>
                     <span className="customer-order-date">
-                      Placed {formatDate(entry.order.createdAt)}
+                      Placed {formatDate(order.createdAt)}
                     </span>
                     <strong className="customer-order-total">
-                      {formatMoney(entry.order.total)}
+                      {formatMoney(order.total)}
                     </strong>
-                  </>
+                  </div>
                 ) : (
                   <span className="order-fetch-error">
                     {entry.error || "Order details unavailable"}
                   </span>
                 )}
-              </div>
-              <div className="customer-order-actions">
-                <Link
-                  className="button button-small"
-                  to={`/orders/${encodeURIComponent(entry.orderNumber)}`}
-                >
-                  View order details
-                </Link>
+              </header>
+
+                {(entry.customerName || entry.customerPhone || entry.customerAddress) && (
+                  <div className="customer-order-contact">
+                    <strong>Delivery details</strong>
+                    {entry.customerName && <span>{entry.customerName}</span>}
+                    {entry.customerPhone && <span>{entry.customerPhone}</span>}
+                    {entry.customerAddress && <span>{entry.customerAddress}</span>}
+                  </div>
+                )}
+
+              {order && (
+                <>
+                  <div className="customer-order-items">
+                    {order.items.map((item) => (
+                      <div className="customer-order-item" key={item.id}>
+                        <div className="customer-order-product-image">
+                          {item.productImageUrl ? (
+                            <img src={item.productImageUrl} alt="" />
+                          ) : (
+                            <span>Product</span>
+                          )}
+                        </div>
+                        <div className="customer-order-product-copy">
+                          <strong>{item.productName}</strong>
+                          <span>Quantity: {item.quantity}</span>
+                        </div>
+                        <strong className="customer-order-item-price">
+                          {formatMoney(item.lineTotal)}
+                        </strong>
+                        <div className="customer-order-delivery">
+                          <span className="delivery-status-dot" aria-hidden="true" />
+                          <strong>
+                            Delivery expected by {formatDate(order.estimatedDeliveryAt)}
+                          </strong>
+                          <span>{STATUS_MESSAGES[order.status]}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <footer className="customer-order-footer">
+                    <span>
+                      {order.paymentMode === "COD" ? "Cash on delivery" : "Online demo"}
+                    </span>
+                    <div className="customer-order-actions">
+                      <Link
+                        className="button button-small"
+                        to={`/orders/${encodeURIComponent(entry.orderNumber)}`}
+                      >
+                        View live tracking
+                      </Link>
+                      <button
+                        className="text-button"
+                        type="button"
+                        onClick={() => removeOrder(entry.orderNumber)}
+                      >
+                        Remove from list
+                      </button>
+                    </div>
+                  </footer>
+                </>
+              )}
+              {entry.error && (
                 <button
                   className="text-button"
                   type="button"
                   onClick={() => removeOrder(entry.orderNumber)}
                 >
-                  Remove from list
+                  Remove unavailable order
                 </button>
-              </div>
+              )}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

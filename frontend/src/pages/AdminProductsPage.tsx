@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   createProduct,
@@ -8,6 +8,7 @@ import {
 } from "../api/products";
 import { useAdminAuth } from "../context/adminAuth";
 import { useToast } from "../context/toast";
+import { useProductEvents } from "../hooks/useProductEvents";
 import type { Product, ProductInput } from "../types/product";
 import { formatMoney } from "../utils/format";
 
@@ -30,11 +31,42 @@ export function AdminProductsPage() {
   const [notice, setNotice] = useState("");
   const [formKey, setFormKey] = useState(0);
 
+  const upsertProduct = useCallback((product: Product) => {
+    setProducts((current) => {
+      const exists = current.some((item) => item.id === product.id);
+      return exists
+        ? current.map((item) => (item.id === product.id ? product : item))
+        : [...current, product].sort((a, b) => a.id - b.id);
+    });
+  }, []);
+
+  const removeProductFromList = useCallback(({ id }: { id: number }) => {
+    setProducts((current) => current.filter((product) => product.id !== id));
+  }, []);
+
+  useProductEvents({
+    onCreated: upsertProduct,
+    onUpdated: upsertProduct,
+    onDeleted: removeProductFromList,
+  });
+
   useEffect(() => {
     let active = true;
     getProducts()
       .then((result) => {
-        if (active) setProducts(result);
+        if (active) {
+          setProducts((current) => {
+            const productsById = new Map(
+              result.map((product) => [product.id, product])
+            );
+            for (const product of current) {
+              productsById.set(product.id, product);
+            }
+            return Array.from(productsById.values()).sort(
+              (left, right) => left.id - right.id
+            );
+          });
+        }
       })
       .catch((cause: unknown) => {
         if (active) {
@@ -52,9 +84,6 @@ export function AdminProductsPage() {
   async function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!authorization) return;
-    setSaving(true);
-    setError("");
-    setNotice("");
 
     const formData = new FormData(event.currentTarget);
     const product: ProductInput = {
@@ -65,15 +94,21 @@ export function AdminProductsPage() {
       imageUrl: String(formData.get("imageUrl") ?? "").trim() || null,
     };
 
+    const action = editing ? "update" : "add";
+    const confirmed = window.confirm(
+      `Confirm ${action} product "${product.name}"?`
+    );
+    if (!confirmed) return;
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+
     try {
       const saved = editing
         ? await updateProduct(editing.id, product, authorization)
         : await createProduct(product, authorization);
-      setProducts((current) =>
-        editing
-          ? current.map((item) => (item.id === saved.id ? saved : item))
-          : [...current, saved].sort((a, b) => a.id - b.id)
-      );
+      upsertProduct(saved);
       setEditing(null);
       setFormKey((key) => key + 1);
       setNotice(editing ? "Product updated." : "Product created.");
@@ -86,12 +121,17 @@ export function AdminProductsPage() {
   }
 
   async function removeProduct(product: Product) {
-    if (!authorization || !window.confirm(`Delete "${product.name}"?`)) return;
+    if (
+      !authorization ||
+      !window.confirm(`Are you sure you want to permanently delete "${product.name}"?`)
+    ) {
+      return;
+    }
     setError("");
     setNotice("");
     try {
       await deleteProduct(product.id, authorization);
-      setProducts((current) => current.filter((item) => item.id !== product.id));
+      removeProductFromList({ id: product.id });
       if (editing?.id === product.id) {
         setEditing(null);
         setFormKey((key) => key + 1);
@@ -209,11 +249,31 @@ export function AdminProductsPage() {
                     <span>{formatMoney(product.price)} - {product.stockQuantity} in stock</span>
                   </div>
                   <div className="inventory-actions">
-                    <button className="text-button" type="button" onClick={() => startEditing(product)}>
-                      Edit
+                    <button
+                      className="icon-action edit-action"
+                      type="button"
+                      aria-label={`Edit ${product.name}`}
+                      title={`Edit ${product.name}`}
+                      onClick={() => startEditing(product)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                      </svg>
                     </button>
-                    <button className="text-button danger-text" type="button" onClick={() => removeProduct(product)}>
-                      Delete
+                    <button
+                      className="icon-action delete-action"
+                      type="button"
+                      aria-label={`Delete ${product.name}`}
+                      title={`Delete ${product.name}`}
+                      onClick={() => removeProduct(product)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path d="m19 6-1 14H6L5 6" />
+                        <path d="M10 11v5M14 11v5" />
+                      </svg>
                     </button>
                   </div>
                 </article>

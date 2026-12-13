@@ -6,7 +6,8 @@ import { CartSummary } from "../components/cart/CartSummary";
 import { useCart } from "../context/cart";
 import { useToast } from "../context/toast";
 import type { PaymentMode } from "../types/order";
-import { saveCustomerOrderNumber } from "../utils/orderHistory";
+import { saveCustomerOrder } from "../utils/orderHistory";
+import { formatMoney } from "../utils/format";
 
 export function CheckoutPage() {
   const { items, clearCart } = useCart();
@@ -23,15 +24,24 @@ export function CheckoutPage() {
 
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const customerName = String(formData.get("customerName") ?? "").trim();
+    const customerPhone = String(formData.get("customerPhone") ?? "").trim();
+    const confirmed = window.confirm(
+      `Place this order for ${customerName} (${customerPhone})?\n\n` +
+        `${items.map(({ product, quantity }) => `${quantity} x ${product.name}`).join("\n")}\n\n` +
+        `Total: ${formatMoney(items.reduce((sum, line) => sum + Number(line.product.price) * line.quantity, 0))}`
+    );
+    if (!confirmed) return;
+
     setError("");
     setLoading(true);
 
-    const formData = new FormData(event.currentTarget);
     try {
       const result = await createOrder(
         {
-          customerName: String(formData.get("customerName") ?? "").trim(),
-          customerPhone: String(formData.get("customerPhone") ?? "").trim(),
+          customerName,
+          customerPhone,
           customerAddress: String(formData.get("customerAddress") ?? "").trim(),
           paymentMode,
           items: items.map(({ product, quantity }) => ({
@@ -42,7 +52,12 @@ export function CheckoutPage() {
         idempotencyKey
       );
       clearCart();
-      const saved = saveCustomerOrderNumber(result.orderNumber);
+      const saved = saveCustomerOrder({
+        orderNumber: result.orderNumber,
+        customerName,
+        customerPhone,
+        customerAddress: String(formData.get("customerAddress") ?? "").trim(),
+      });
       notify(
         saved
           ? "Order placed and saved to My orders."
