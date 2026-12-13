@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAdminAuth } from "../context/adminAuth";
 
 interface LoginLocationState {
@@ -7,12 +7,20 @@ interface LoginLocationState {
 }
 
 export function AdminLoginPage() {
-  const { login } = useAdminAuth();
+  const { login, user, isCheckingSession } = useAdminAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as LoginLocationState | null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  if (isCheckingSession) {
+    return <div className="page-container loading-state">Restoring session...</div>;
+  }
+
+  if (user) {
+    return <Navigate to={state?.from || "/admin/orders"} replace />;
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -16,7 +16,7 @@ export function Navbar() {
           <NavLink to="/cart" className="cart-link">
             Cart <span className="cart-count">{itemCount}</span>
           </NavLink>
-          <NavLink to="/admin/login">Admin</NavLink>
+          <NavLink to="/admin/orders">Admin</NavLink>
         </div>
       </nav>
     </header>
