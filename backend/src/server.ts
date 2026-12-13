@@ -12,8 +12,8 @@ async function startServer() {
 
   const server = createServer(app);
   initializeRealtime(server);
-  server.listen(port, () => {
-    console.log(`API running at http://localhost:${port}`);
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`API listening on 0.0.0.0:${port}`);
   });
 }
 
