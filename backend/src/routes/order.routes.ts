@@ -8,7 +8,7 @@ import {
   OrderItem,
   OrderStatusHistory,
 } from "../models/order";
-import { emitNewOrderPlaced } from "../realtime";
+import { emitNewOrderPlaced, emitProductUpdated } from "../realtime";
 
 const router = Router();
 
@@ -237,6 +237,13 @@ router.post("/", async (req, res, next) => {
     });
     if (!fullOrder) {
       throw new Error("Created order could not be found");
+    }
+
+    const updatedProducts = await Product.findAll({
+      where: { id: [...new Set(requestedItems.map((item) => item.productId))] },
+    });
+    for (const product of updatedProducts) {
+      emitProductUpdated(product);
     }
 
     emitNewOrderPlaced(fullOrder);

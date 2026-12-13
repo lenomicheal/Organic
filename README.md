@@ -9,7 +9,7 @@ For detailed installation, environment variables, database setup, and Railway/Ve
 ### Customer experience
 
 1. Browse products and search by product name or description.
-2. Add in-stock products to the cart and adjust quantities.
+2. Add in-stock products to the cart, review them in the header cart drawer or full cart page, and adjust quantities.
 3. Enter a name, 10-digit phone number, and delivery address at checkout.
 4. Choose cash on delivery or the online demo option, then confirm the order.
 5. View the confirmation and follow the order status from the tracking page.
@@ -22,7 +22,7 @@ The cart and customer order list are stored in that browser, so they are not sha
 - Sign in at `/admin/login`.
 - Staff and admins can view orders and update an order through: `placed` → `accepted` → `packed` → `out_for_delivery` → `delivered`.
 - Admins can also open **Manage products** to add, edit, or delete products and update stock.
-- Product images are entered as image URLs; the site does not provide image uploads.
+- Product images can be entered as URLs or uploaded to Cloudinary when its frontend environment variables are configured.
 
 Admin and staff credentials are stored as password hashes in the database. The login session uses a signed token and expires after eight hours.
 
