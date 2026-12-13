@@ -77,6 +77,7 @@ export class OrderItem extends Model<
   declare orderId: number;
   declare productId: CreationOptional<number | null>;
   declare productName: string;
+  declare productImageUrl: CreationOptional<string | null>;
   declare unitPrice: string;
   declare quantity: number;
   declare lineTotal: string;
@@ -88,6 +89,7 @@ OrderItem.init(
     orderId: { type: DataTypes.INTEGER, allowNull: false },
     productId: { type: DataTypes.INTEGER, allowNull: true },
     productName: { type: DataTypes.STRING(120), allowNull: false },
+    productImageUrl: { type: DataTypes.TEXT, allowNull: true },
     unitPrice: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
     quantity: { type: DataTypes.INTEGER, allowNull: false },
     lineTotal: { type: DataTypes.DECIMAL(10, 2), allowNull: false },

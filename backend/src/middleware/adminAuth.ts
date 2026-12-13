@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { compare } from "bcryptjs";
+import { verify } from "jsonwebtoken";
 import { AdminUser, type AdminRole } from "../models/adminuser";
 
 export async function verifyAdminCredentials(username: string, password: string) {
@@ -16,6 +17,38 @@ export async function verifyAdminCredentials(username: string, password: string)
   };
 }
 
+export interface AdminSession {
+  id: number;
+  username: string;
+  role: AdminRole;
+}
+
+export function verifyAdminToken(token: string): AdminSession | null {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_SECRET is missing from .env");
+  }
+
+  try {
+    const payload = verify(token, secret, { algorithms: ["HS256"] });
+    if (
+      typeof payload === "string" ||
+      typeof payload.sub !== "string" ||
+      typeof payload.username !== "string" ||
+      (payload.role !== "admin" && payload.role !== "staff")
+    ) {
+      return null;
+    }
+
+    const id = Number(payload.sub);
+    if (!Number.isInteger(id) || id <= 0) return null;
+
+    return { id, username: payload.username, role: payload.role };
+  } catch {
+    return null;
+  }
+}
+
 export async function requireBasicLogin(
   req: Request,
   res: Response,
@@ -24,7 +57,16 @@ export async function requireBasicLogin(
   const header = req.headers.authorization;
 
   if (!header?.startsWith("Basic ")) {
-    return res.status(401).json({ message: "Login required" });
+    if (!header?.startsWith("Bearer ")) {
+      return res.status(401).json({ message: "Login required" });
+    }
+
+    const admin = verifyAdminToken(header.slice(7));
+    if (!admin) {
+      return res.status(401).json({ message: "Invalid or expired session" });
+    }
+    res.locals.admin = admin;
+    return next();
   }
 
   try {

@@ -129,6 +129,7 @@ router.post("/", async (req, res, next) => {
       const preparedItems: Array<{
         productId: number;
         productName: string;
+        productImageUrl: string | null;
         unitPrice: string;
         quantity: number;
         lineTotal: string;
@@ -163,6 +164,7 @@ router.post("/", async (req, res, next) => {
         preparedItems.push({
           productId: product.id,
           productName: product.name,
+          productImageUrl: product.imageUrl,
           unitPrice: (unitPriceCents / 100).toFixed(2),
           quantity,
           lineTotal: (lineTotalCents / 100).toFixed(2),

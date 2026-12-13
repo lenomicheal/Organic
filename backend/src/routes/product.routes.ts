@@ -1,6 +1,11 @@
 import { Router } from "express";
 import { Product } from "../models/product";
 import { requireBasicLogin, allowRoles } from "../middleware/adminAuth";
+import {
+  emitProductCreated,
+  emitProductDeleted,
+  emitProductUpdated,
+} from "../realtime";
 
 const router = Router();
 
@@ -104,6 +109,7 @@ router.post(
         stockQuantity: result.values.stockQuantity ?? 0,
         imageUrl: result.values.imageUrl ?? null,
       });
+      emitProductCreated(product);
       res.status(201).json(product);
     } catch (error) {
       next(error);
@@ -169,6 +175,7 @@ router.patch(
       }
 
       await product.update(result.values);
+      emitProductUpdated(product);
 
       return res.json(product);
     } catch (error) {
@@ -196,6 +203,7 @@ router.delete(
       }
 
       await product.destroy();
+      emitProductDeleted(product.id);
 
       return res.status(204).send();
     } catch (error) {

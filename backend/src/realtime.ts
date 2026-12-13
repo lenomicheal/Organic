@@ -1,7 +1,8 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import { Order } from "./models/order";
-import { verifyAdminCredentials } from "./middleware/adminAuth";
+import { verifyAdminCredentials, verifyAdminToken } from "./middleware/adminAuth";
+import type { Product } from "./models/product";
 
 let socketServer: Server | undefined;
 
@@ -24,7 +25,15 @@ export function initializeRealtime(server: HttpServer) {
   });
 
   socketServer.use(async (socket, next) => {
+    const { token } = socket.handshake.auth;
     const { username, password } = socket.handshake.auth;
+
+    if (typeof token === "string") {
+      const admin = verifyAdminToken(token);
+      if (!admin) return next(new Error("Invalid or expired admin session"));
+      socket.data.admin = admin;
+      return next();
+    }
 
     if (username === undefined && password === undefined) {
       return next();
@@ -50,6 +59,8 @@ export function initializeRealtime(server: HttpServer) {
   });
 
   socketServer.on("connection", (socket) => {
+    socket.join("products");
+
     if (socket.data.admin) {
       socket.join("admin:orders");
     }
@@ -110,4 +121,16 @@ export function emitOrderStatusUpdated(order: Order) {
     statusHistory: order.get("statusHistory"),
   });
   io.to("admin:orders").emit("orderStatusUpdated", serializeOrder(order));
+}
+
+export function emitProductCreated(product: Product) {
+  getSocketServer().to("products").emit("productCreated", product.toJSON());
+}
+
+export function emitProductUpdated(product: Product) {
+  getSocketServer().to("products").emit("productUpdated", product.toJSON());
+}
+
+export function emitProductDeleted(productId: number) {
+  getSocketServer().to("products").emit("productDeleted", { id: productId });
 }
