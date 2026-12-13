@@ -11,11 +11,13 @@ import {
 } from "../types/order";
 import { formatDate, formatMoney } from "../utils/format";
 
-type OrderFilter = "all" | "today" | "recent";
+type OrderFilter = "all" | "today" | "recent" | "delivered" | "pending";
 
 const FILTERS: Array<{ value: OrderFilter; label: string }> = [
   { value: "all", label: "All orders" },
   { value: "today", label: "Today" },
+  { value: "delivered", label: "Delivered" },
+  { value: "pending", label: "Pending" },
   { value: "recent", label: "Last 5 min" },
 ];
 
@@ -132,6 +134,8 @@ export function AdminOrdersPage() {
       ) {
         return false;
       }
+      if (filter === "delivered" && order.status !== "delivered") return false;
+      if (filter === "pending" && order.status === "delivered") return false;
       if (statusFilter !== "all" && order.status !== statusFilter) return false;
       return (
         !query ||
@@ -183,12 +187,13 @@ export function AdminOrdersPage() {
       </div>
 
       <div className="admin-toolbar">
-        <div className="filter-pills" role="tablist" aria-label="Filter orders">
+        <div className="filter-pills" role="group" aria-label="Filter orders">
           {FILTERS.map((item) => (
             <button
               className={filter === item.value ? "filter-pill active" : "filter-pill"}
               key={item.value}
               type="button"
+              aria-pressed={filter === item.value}
               onClick={() => chooseFilter(item.value)}
             >
               {item.label}

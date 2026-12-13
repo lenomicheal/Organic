@@ -6,6 +6,7 @@ import {
   getProducts,
   updateProduct,
 } from "../api/products";
+import { uploadProductImage } from "../api/imageUpload";
 import { useAdminAuth } from "../context/adminAuth";
 import { useToast } from "../context/toast";
 import { useProductEvents } from "../hooks/useProductEvents";
@@ -27,8 +28,10 @@ export function AdminProductsPage() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [formKey, setFormKey] = useState(0);
 
   const upsertProduct = useCallback((product: Product) => {
@@ -110,6 +113,7 @@ export function AdminProductsPage() {
         : await createProduct(product, authorization);
       upsertProduct(saved);
       setEditing(null);
+      setImageUrl("");
       setFormKey((key) => key + 1);
       setNotice(editing ? "Product updated." : "Product created.");
       notify(editing ? "Product updated." : "Product created.");
@@ -134,6 +138,7 @@ export function AdminProductsPage() {
       removeProductFromList({ id: product.id });
       if (editing?.id === product.id) {
         setEditing(null);
+        setImageUrl("");
         setFormKey((key) => key + 1);
       }
       setNotice("Product deleted.");
@@ -145,12 +150,33 @@ export function AdminProductsPage() {
 
   function startEditing(product: Product) {
     setEditing(product);
+    setImageUrl(product.imageUrl ?? "");
     setFormKey((key) => key + 1);
   }
 
   function cancelEditing() {
     setEditing(null);
+    setImageUrl("");
     setFormKey((key) => key + 1);
+  }
+
+  async function handleImageUpload(file: File | undefined) {
+    if (!file) return;
+
+    setError("");
+    setUploadingImage(true);
+    try {
+      const uploadedImageUrl = await uploadProductImage(file);
+      setImageUrl(uploadedImageUrl);
+      notify("Image uploaded. Save the product to apply it.");
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : "Could not upload image";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   const initialValues = editing ?? EMPTY_PRODUCT;
@@ -203,17 +229,46 @@ export function AdminProductsPage() {
             </label>
           </div>
           <label className="field">
+            <span>Upload image <small>(optional, max 5 MB)</small></span>
+            <input
+              type="file"
+              accept="image/*"
+              disabled={uploadingImage}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                void handleImageUpload(file);
+              }}
+            />
+            <small>
+              {uploadingImage
+                ? "Uploading image..."
+                : "Choose an image to upload to Cloudinary."}
+            </small>
+          </label>
+          <label className="field">
             <span>Image URL <small>(optional)</small></span>
             <input
               name="imageUrl"
               type="url"
               placeholder="https://..."
-              defaultValue={initialValues.imageUrl ?? ""}
+              value={imageUrl}
+              onChange={(event) => setImageUrl(event.target.value)}
             />
           </label>
           <div className="form-actions">
-            <button className="button" type="submit" disabled={saving}>
-              {saving ? "Saving..." : editing ? "Save changes" : "Add product"}
+            <button
+              className="button"
+              type="submit"
+              disabled={saving || uploadingImage}
+            >
+              {uploadingImage
+                ? "Uploading image..."
+                : saving
+                  ? "Saving..."
+                  : editing
+                    ? "Save changes"
+                    : "Add product"}
             </button>
             {editing && (
               <button
