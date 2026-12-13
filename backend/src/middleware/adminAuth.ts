@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { compare } from "bcryptjs";
 import { verify } from "jsonwebtoken";
-import { AdminUser, type AdminRole } from "../models/adminuser";
+import { AdminUser, type AdminRole } from "../models/AdminUser";
 
 export async function verifyAdminCredentials(username: string, password: string) {
   const user = await AdminUser.findOne({ where: { username } });
