@@ -15,10 +15,8 @@ export function HomePage() {
             Explore products
           </Link>
         </div>
-        <div className="hero-art" aria-hidden="true">
-          <span className="hero-leaf leaf-one" />
-          <span className="hero-leaf leaf-two" />
-          <span className="hero-circle">Fresh<br />daily</span>
+        <div className="hero-art">
+          <img className="hero-fruit-image" src="/fruits2.jpg" alt="" />
         </div>
       </section>
       <section className="benefit-row" aria-label="Store benefits">

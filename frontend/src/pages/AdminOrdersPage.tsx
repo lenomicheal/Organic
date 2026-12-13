@@ -157,6 +157,8 @@ export function AdminOrdersPage() {
   }
 
   function signOut() {
+    if (!window.confirm("Are you sure you want to sign out?")) return;
+
     logout();
     navigate("/admin/login", { replace: true });
   }
@@ -174,7 +176,7 @@ export function AdminOrdersPage() {
               Manage products
             </Link>
           )}
-          <button className="button button-quiet" type="button" onClick={signOut}>
+          <button className="button button-danger" type="button" onClick={signOut}>
             Sign out
           </button>
         </div>
