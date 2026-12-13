@@ -15,6 +15,9 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("COD");
+  const [customerNameInput, setCustomerNameInput] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -88,16 +91,30 @@ export function CheckoutPage() {
           <h2>Delivery details</h2>
           <label className="field">
             <span>Full name</span>
-            <input name="customerName" autoComplete="name" required maxLength={120} />
+            <input
+              name="customerName"
+              autoComplete="name"
+              required
+              maxLength={120}
+              value={customerNameInput}
+              onChange={(event) =>
+                setCustomerNameInput(event.target.value.replace(/[<>]/g, ""))
+              }
+            />
           </label>
           <label className="field">
             <span>Phone number</span>
             <input
               name="customerPhone"
               type="tel"
+              inputMode="numeric"
               autoComplete="tel"
               required
-              maxLength={30}
+              pattern="[0-9]{10}"
+              value={customerPhone}
+              onChange={(event) =>
+                setCustomerPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
+              }
             />
           </label>
           <label className="field">
@@ -107,6 +124,11 @@ export function CheckoutPage() {
               autoComplete="street-address"
               required
               rows={3}
+              maxLength={500}
+              value={customerAddress}
+              onChange={(event) =>
+                setCustomerAddress(event.target.value.replace(/[<>]/g, ""))
+              }
             />
           </label>
           <fieldset className="payment-options">

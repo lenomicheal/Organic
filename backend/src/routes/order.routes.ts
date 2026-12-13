@@ -64,11 +64,31 @@ router.post("/", async (req, res, next) => {
     const paymentMode = body.paymentMode;
     const items = body.items;
 
+    if (/[<>]/.test(customerName)) {
+      return res.status(400).json({
+        message: "Name must be plain text without HTML tags",
+      });
+    }
+
+    if (!/^[0-9]{10}$/.test(customerPhone)) {
+      return res.status(400).json({
+        message: "Phone number must contain exactly 10 digits",
+      });
+    }
+
+    if (
+      customerAddress.length > 500 ||
+      /[<>]/.test(customerAddress)
+    ) {
+      return res.status(400).json({
+        message: "Delivery address must be plain text without HTML tags",
+      });
+    }
+
     if (
       !customerName ||
       customerName.length > 120 ||
       !customerPhone ||
-      customerPhone.length > 30 ||
       !customerAddress ||
       (paymentMode !== "COD" && paymentMode !== "ONLINE_DUMMY" && paymentMode !== "UPI") ||
       !Array.isArray(items) ||
