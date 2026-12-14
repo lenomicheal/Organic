@@ -44,6 +44,7 @@ router.get("/orders", async (_req, res, next) => {
   }
 });
 
+// Retrieve an order by ID
 router.get("/orders/:id", async (req, res, next) => {
   try {
     const id = Number(req.params.id);

@@ -84,6 +84,7 @@ function validateProductBody(
   return { values };
 }
 
+// Create a new product
 router.post(
   "/",
   requireBasicLogin,
@@ -151,6 +152,7 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
+// Update a product by ID
 router.patch(
   "/:id",
   requireBasicLogin,
@@ -184,6 +186,8 @@ router.patch(
   }
 );
 
+
+// Delete a product by ID
 router.delete(
   "/:id",
   requireBasicLogin,

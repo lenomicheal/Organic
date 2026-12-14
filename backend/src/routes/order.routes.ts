@@ -281,6 +281,8 @@ router.post("/", async (req, res, next) => {
   }
 });
 
+
+// Retrieve an order by order number
 router.get("/track/:orderNumber", async (req, res, next) => {
   try {
     const { orderNumber } = req.params;

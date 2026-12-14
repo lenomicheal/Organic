@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useCart } from "../../context/cart";
 import { formatMoney } from "../../utils/format";
@@ -17,7 +18,10 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
   useEffect(() => {
     if (!open) return;
 
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     closeButton.current?.focus();
+
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
       if (event.key !== "Tab") return;
@@ -39,12 +43,15 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
     }
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [onClose, open]);
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div className="cart-drawer-layer">
       <button
         className="cart-drawer-backdrop"
@@ -106,6 +113,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
           </footer>
         )}
       </aside>
-    </div>
+    </div>,
+    document.body
   );
 }

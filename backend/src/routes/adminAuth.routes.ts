@@ -4,6 +4,7 @@ import { requireBasicLogin } from "../middleware/adminAuth";
 
 const router = Router();
 
+// Admin login route
 router.post("/login", requireBasicLogin, (_req, res) => {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
@@ -28,6 +29,7 @@ router.post("/login", requireBasicLogin, (_req, res) => {
   });
 });
 
+// Retrieve the current admin session
 router.get("/session", requireBasicLogin, (_req, res) => {
   res.json({ user: res.locals.admin });
 });
