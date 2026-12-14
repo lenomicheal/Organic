@@ -70,7 +70,10 @@ export function AdminOrdersPage() {
         if (active) setLoading(false);
       });
 
-    const socket = io(VITE_API_BASE_URL, { auth: socketCredentials });
+    const socket = io(VITE_API_BASE_URL, {
+      auth: socketCredentials,
+      transports: ["websocket", "polling"],
+    });
     const highlightOrder = (order: Order) => {
       setOrders((current) => [
         order,

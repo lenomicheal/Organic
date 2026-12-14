@@ -19,7 +19,9 @@ export function useProductEvents({
   onDeleted,
 }: ProductEventHandlers) {
   useEffect(() => {
-    const socket = io(VITE_API_BASE_URL);
+    const socket = io(VITE_API_BASE_URL, {
+      transports: ["websocket", "polling"],
+    });
     socket.on("productCreated", onCreated);
     socket.on("productUpdated", onUpdated);
     socket.on("productDeleted", onDeleted);
